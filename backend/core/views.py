@@ -142,18 +142,84 @@ def kpis(request):
     return Response({'clients':ClientRecord.objects.count(),'trainers':PersonalTrainer.objects.filter(is_active=True).count(),'appointments':active.count(),'active_slot_conflicts':conflicts,'avg_onboarding_minutes':round(sum(onboarding)/len(onboarding),1) if onboarding else None,'no_show_rate':round(no_shows/finished.count()*100,1) if finished.exists() else None,'email_failure_rate':round(failed/total_conf*100,1) if total_conf else 0,'note':'Operational indicators for the pilot; not a full analytics dashboard.'})
 
 
+
 class AppointmentStatusUpdate(APIView):
-    permission_classes=[IsStaffRole]
-    def patch(self,request,pk):
-        try: appointment=Appointment.objects.select_related('trainer').get(pk=pk)
-        except Appointment.DoesNotExist: return Response({'detail':'Appointment not found.'},status=404)
-        if request.user.role=='trainer' and (not hasattr(request.user,'trainer_profile') or appointment.trainer_id!=request.user.trainer_profile.id): return Response({'detail':'You can update only your own appointments.'},status=403)
-        value=request.data.get('booking_status')
-        if value not in ('attended','no_show','cancelled','confirmed'):
-            return Response({'detail':'Status must be attended, no_show, cancelled or confirmed.'},status=400)
-        if value=='confirmed' and Appointment.objects.filter(slot=appointment.slot,booking_status='confirmed').exclude(pk=appointment.pk).exists():
-            return Response({'detail':'This slot already has another confirmed booking.'},status=409)
-        appointment.booking_status=value
-        try: appointment.save(update_fields=['booking_status'])
-        except IntegrityError: return Response({'detail':'This slot already has another confirmed booking.'},status=409)
+    permission_classes = [permissions.IsAuthenticated]
+
+    def patch(self, request, pk):
+        try:
+            appointment = Appointment.objects.select_related(
+                'trainer', 'client', 'slot'
+            ).get(pk=pk)
+        except Appointment.DoesNotExist:
+            return Response(
+                {'detail': 'Appointment not found.'},
+                status=404
+            )
+
+        value = request.data.get('booking_status')
+
+        if value not in ('attended', 'no_show', 'cancelled', 'confirmed'):
+            return Response(
+                {'detail': 'Invalid appointment status.'},
+                status=400
+            )
+
+        role = request.user.role
+
+        if role == 'client':
+            if appointment.client_id != request.user.id:
+                return Response(
+                    {'detail': 'You can only cancel your own appointments.'},
+                    status=403
+                )
+
+            if value != 'cancelled':
+                return Response(
+                    {'detail': 'Clients can only cancel appointments.'},
+                    status=403
+                )
+
+            if appointment.booking_status != 'confirmed':
+                return Response(
+                    {'detail': 'Only confirmed appointments can be cancelled.'},
+                    status=409
+                )
+
+        elif role == 'trainer':
+            if (
+                not hasattr(request.user, 'trainer_profile')
+                or appointment.trainer_id != request.user.trainer_profile.id
+            ):
+                return Response(
+                    {'detail': 'You can update only your own appointments.'},
+                    status=403
+                )
+
+        elif role not in ('manager', 'receptionist'):
+            return Response(
+                {'detail': 'Permission denied.'},
+                status=403
+            )
+
+        if value == 'confirmed' and Appointment.objects.filter(
+            slot=appointment.slot,
+            booking_status='confirmed'
+        ).exclude(pk=appointment.pk).exists():
+            return Response(
+                {'detail': 'This slot already has another confirmed booking.'},
+                status=409
+            )
+
+        appointment.booking_status = value
+
+        try:
+            appointment.save(update_fields=['booking_status'])
+        except IntegrityError:
+            return Response(
+                {'detail': 'This slot already has another confirmed booking.'},
+                status=409
+            )
+
         return Response(AppointmentSerializer(appointment).data)
+
