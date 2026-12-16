@@ -1,0 +1,4 @@
+from django.urls import path
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
+from .views import RegisterView, health, me, TrainerList, SlotList, SlotCreate, SlotDetail, BookingListCreate, ClientList, ClientDetail, AppointmentStatusUpdate, kpis
+urlpatterns=[path('health/',health),path('auth/token/',TokenObtainPairView.as_view()),path('auth/refresh/',TokenRefreshView.as_view()),path('register/',RegisterView.as_view()),path('me/',me),path('trainers/',TrainerList.as_view()),path('slots/',SlotList.as_view()),path('slots/create/',SlotCreate.as_view()),path('slots/<int:pk>/',SlotDetail.as_view()),path('bookings/',BookingListCreate.as_view()),path('bookings/<int:pk>/',AppointmentStatusUpdate.as_view()),path('clients/',ClientList.as_view()),path('clients/<int:pk>/',ClientDetail.as_view()),path('kpis/',kpis)]
