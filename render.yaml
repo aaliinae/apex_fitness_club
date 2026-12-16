@@ -2,6 +2,7 @@ databases:
   - name: apex-fitness-db
     plan: free
     region: singapore
+    ipAllowList: []
     databaseName: apex
     user: apex
     postgresMajorVersion: "16"
