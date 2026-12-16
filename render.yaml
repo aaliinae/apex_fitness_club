@@ -41,4 +41,4 @@ services:
     staticPublishPath: dist
     envVars:
       - key: VITE_API_URL
-        value: https://apex-fitness-api.onrender.com/api
+        value: https://apex-fitness-api-hhqx.onrender.com/api
