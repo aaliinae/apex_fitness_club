@@ -14,6 +14,7 @@ class Command(BaseCommand):
         demo=[('manager@apex.test','Casey','Manager','manager'),('reception@apex.test','Taylor','Reception','receptionist'),('client@apex.test','Jordan','Lee','client'),('trainer@apex.test','Aruzhan','Trainer','trainer')]
         for email,first,last,role in demo:
             u,_=User.objects.get_or_create(username=email,defaults={'email':email,'first_name':first,'last_name':last,'role':role,'phone':'+77010000001' if role=='client' else ''})
+            if role=='manager': u.is_staff=True; u.is_superuser=True  # Django Admin: show stored data in the demo
             u.set_password(password); u.save()
             if role=='client': ClientRecord.objects.get_or_create(user=u)
         trainers=[('Aruzhan S.','Strength & Conditioning'),('Timur K.','Functional Training'),('Dana M.','Personal Training')]

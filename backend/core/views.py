@@ -66,6 +66,8 @@ class SlotDetail(APIView):
         if request.user.role=='trainer' and (not hasattr(request.user,'trainer_profile') or slot.trainer_id!=request.user.trainer_profile.id): return Response({'detail':'You can manage only your own trainer profile.'},status=403)
         if 'is_available' in request.data and not request.data['is_available'] and slot.appointments.filter(booking_status='confirmed').exists():
             return Response({'detail':'This slot has a confirmed booking. Handle the appointment with the client before blocking it.'},status=409)
+        if request.user.role=='trainer' and 'trainer' in request.data and str(request.data['trainer'])!=str(slot.trainer_id):
+            return Response({'detail':'You can manage availability only for your own trainer profile.'},status=403)
         booked=slot.appointments.filter(booking_status='confirmed').exists()
         if booked and any(field in request.data for field in ('trainer','start_at','end_at')):
             return Response({'detail':'A confirmed booking locks the trainer and time for this slot.'},status=409)
@@ -84,7 +86,7 @@ class BookingListCreate(APIView):
     def post(self,request):
         if request.user.role!='client': return Response({'detail':'Only client accounts can book sessions.'},status=403)
         slot_id=request.data.get('slot')
-        if not slot_id: return Response({'detail':'Select an available time slot.'},status=400)
+        if not slot_id or not str(slot_id).isdigit(): return Response({'detail':'Select an available time slot.'},status=400)
         try:
             with transaction.atomic():
                 slot=AvailabilitySlot.objects.select_for_update().select_related('trainer').get(pk=slot_id)
@@ -119,8 +121,13 @@ class ClientDetail(APIView):
         try: record=ClientRecord.objects.select_related('user').get(pk=pk)
         except ClientRecord.DoesNotExist: return Response({'detail':'Client not found.'},status=404)
         for field in ('first_name','last_name'):
-            if field in request.data: setattr(record.user,field,request.data[field])
-        if 'status' in request.data: record.status=request.data['status']
+            if field in request.data:
+                value=str(request.data[field]).strip()
+                if not value: return Response({field:['This field may not be blank.']},status=400)
+                setattr(record.user,field,value)
+        if 'status' in request.data:
+            if request.data['status'] not in ('active','inactive'): return Response({'status':['Status must be active or inactive.']},status=400)
+            record.status=request.data['status']
         if 'notes' in request.data: record.notes=request.data['notes']
         record.user.save(); record.save()
         return Response(ClientSerializer(record).data)

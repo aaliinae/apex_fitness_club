@@ -66,3 +66,22 @@ class ApexFlowTests(TestCase):
         second=self.api.post('/api/bookings/',{'slot':self.slot.id},format='json')
         self.assertEqual(second.status_code,409)
         self.assertEqual(Appointment.objects.filter(slot=self.slot,booking_status='confirmed').count(),1)
+
+    def test_trainer_cannot_move_slot_to_another_trainer(self):
+        trainer_user=User.objects.create_user(username='t@test.local',email='t@test.local',password='StrongPass123!',role='trainer')
+        self.trainer.user=trainer_user; self.trainer.save()
+        other=PersonalTrainer.objects.create(name='Other Trainer')
+        self.api.force_authenticate(trainer_user)
+        response=self.api.patch(f'/api/slots/{self.slot.id}/',{'trainer':other.id},format='json')
+        self.assertEqual(response.status_code,403)
+        self.slot.refresh_from_db(); self.assertEqual(self.slot.trainer_id,self.trainer.id)
+    def test_invalid_slot_id_returns_400(self):
+        self.api.force_authenticate(self.client_user)
+        self.assertEqual(self.api.post('/api/bookings/',{'slot':'abc'},format='json').status_code,400)
+    def test_client_record_status_is_validated(self):
+        record=ClientRecord.objects.create(user=self.client_user)
+        staff=User.objects.create_user(username='r@test.local',email='r@test.local',password='StrongPass123!',role='receptionist')
+        self.api.force_authenticate(staff)
+        self.assertEqual(self.api.patch(f'/api/clients/{record.id}/',{'status':'hacked'},format='json').status_code,400)
+        self.assertEqual(self.api.patch(f'/api/clients/{record.id}/',{'first_name':'  '},format='json').status_code,400)
+        self.assertEqual(self.api.patch(f'/api/clients/{record.id}/',{'status':'inactive'},format='json').status_code,200)
